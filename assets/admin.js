@@ -414,9 +414,17 @@
 				if (!btn) { return; }
 				var tr = btn.closest('.paccc-md-ceu-pick');
 				if (!tr) { return; }
-				if (tr.getAttribute('data-kind') !== 'catalog') {
-					var nm = ((tr.querySelector('.paccc-md-ceu-pick-name') || {}).textContent || 'this CEU').trim();
-					if (!window.confirm('Remove "' + nm + '" from this member? It isn\'t in the All CEUs catalog, so it can\'t be added back from there.')) { return; }
+				var kind = tr.getAttribute('data-kind');
+				if (kind !== 'catalog') {
+					var nm = ((tr.querySelector('.paccc-md-ceu-pick-name') || {}).textContent || '').trim();
+					if (!nm || nm === '—') {
+						// No program name (e.g. a member-added CEU): use the code from the button's label.
+						nm = (btn.getAttribute('aria-label') || '').replace(/^Remove\s+/, '') || 'this CEU';
+					}
+					var why = kind === 'member'
+						? 'The member added this one in their portal; only they can add it again.'
+						: 'It isn\'t in the All CEUs catalog, so it can\'t be added back from there.';
+					if (!window.confirm('Remove "' + nm + '" from this member? ' + why)) { return; }
 				}
 				if (tr.parentNode) { tr.parentNode.removeChild(tr); }
 				say('Removed. Click Update to save.');

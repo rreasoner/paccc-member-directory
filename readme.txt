@@ -22,6 +22,28 @@ Frontend:
 * The list paginates at 20 members per page; choosing a state resets to page 1. Change the page size with the paccc_md_per_page filter.
 * Unique links (?paccc_member=1000001) auto-open and scroll to that member.
 
+== 2.41.0 — members add their own CEUs ==
+
+* The member portal has an "+ Add a CEU" form: Program Code, Presenter and
+  Number of CEUs (required), Program Name, Contact Person and Contact Email
+  (optional). Number of CEUs uses the same list as the All CEUs screen.
+* Member-added CEUs are stored on the member (meta paccc_member_added_ceus)
+  and are private, like imported CEUs: shown in the member's portal, CSV
+  download and to admins, never on public pages or the directory.
+* The CEU column shows the Program Name the member entered; if they left it
+  blank and the Program Code matches an approved program on the All CEUs
+  screen, that program's name is shown. The Date column is the day the
+  member added it.
+* Members can remove CEUs they added themselves (and nothing else). Admins see
+  member-added CEUs on the member edit screen, marked "Added by the member"
+  with the contact details, and can remove them with the ×.
+* The portal's CEU section now sits below "Save changes" in its own block
+  (forms can't be nested).
+* The member export has a new member_added_ceus column.
+* Fix: on the edit screen of a member who has a portal login, Update did
+  nothing (the Member Login box held a nested form whose "action" replaced
+  WordPress's), and "Set password" didn't work either. Both work now.
+
 == 2.40.0 — one CEU list ==
 
 * Imported and catalog CEUs are now one list everywhere, with no separate

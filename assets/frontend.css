@@ -1181,9 +1181,97 @@
 	color: var(--paccc-purple);
 }
 
-/* Portal: the member's CEU table + CSV download */
+/* Portal: the member's CEU section (table, CSV download, Add a CEU) */
 .paccc-portal-ceus {
+	margin: 1.75rem 0 0;
+	padding-top: 1.25rem;
+	border-top: 1px solid var(--paccc-line);
+}
+
+.paccc-portal-subheading {
+	margin: 0;
+	font-size: 1.25em;
+	line-height: 1.3;
+	color: var(--paccc-purple);
+}
+
+/* "+ Add a CEU": a button-styled toggle; the form opens beneath it */
+.paccc-portal-addceu {
+	margin: 0 0 1rem;
+}
+
+.paccc-portal-addceu > summary {
+	list-style: none;
+	font-size: 0.9em;
+	padding: 0.35rem 1rem;
+}
+
+.paccc-portal-addceu > summary::-webkit-details-marker {
+	display: none;
+}
+
+.paccc-portal-addceu[open] > summary {
+	background: var(--paccc-gold);
+	color: var(--paccc-purple);
+	border-color: var(--paccc-gold);
+}
+
+.paccc-portal-addceu-form {
 	margin: 0.75rem 0 0;
+	padding: 1rem 1.25rem 0.25rem;
+	background: var(--paccc-cream);
+	border-radius: 12px;
+}
+
+.paccc-portal-addceu-form > .paccc-portal-note:first-of-type {
+	margin: 0 0 0.85rem;
+}
+
+.paccc-portal-addceu-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 0 1.25rem;
+}
+
+/* Fill each grid column exactly: count padding and border inside the width
+   (some themes leave inputs as content-box, which overflows the column). */
+.paccc-portal-addceu-grid > .paccc-portal-field {
+	min-width: 0;
+}
+
+.paccc-portal-addceu-grid input,
+.paccc-portal-addceu-grid select {
+	box-sizing: border-box;
+	max-width: none;
+}
+
+.paccc-portal-req {
+	color: #b32d2e;
+	font-weight: 700;
+}
+
+/* "Remove" under the name of a CEU the member added */
+.paccc-portal-ceu-remove-form {
+	margin: 0.35rem 0 0;
+}
+
+.paccc-portal-ceu-remove {
+	padding: 0.1rem 0.7rem;
+	font-weight: 400;
+	line-height: 1.5;
+	border: 1px solid var(--paccc-line);
+	border-radius: 999px;
+	background: #fff;
+	color: #b32d2e;
+	font: inherit;
+	font-size: 0.85em;
+	cursor: pointer;
+}
+
+.paccc-portal-ceu-remove:hover,
+.paccc-portal-ceu-remove:focus-visible {
+	border-color: #b32d2e;
+	background: #fdecec;
 }
 
 .paccc-portal-ceus-head {

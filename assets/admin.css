@@ -116,6 +116,14 @@
 	vertical-align: middle;
 }
 
+/* "Added by the member · Contact: …" under a member-added CEU's name */
+.paccc-md-ceu-source {
+	display: block;
+	margin-top: 2px;
+	font-size: 12px;
+	color: #646970;
+}
+
 .paccc-md-ceu-table td:nth-child(3),
 .paccc-md-ceu-table td:nth-child(4),
 .paccc-md-ceu-table td:nth-child(5),

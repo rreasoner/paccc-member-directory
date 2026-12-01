@@ -5,8 +5,8 @@
  * Two read-only exports, each an "Export CSV" button at the top of its admin
  * list screen:
  *   - Members (All Members screen): every non-trashed member profile with its
- *     member fields, the linked WordPress login (if any), its admin-set CEU(s)
- *     and any imported CEUs.
+ *     member fields, the linked WordPress login (if any), its admin-set CEU(s),
+ *     any imported CEUs, and any CEUs the member added in the portal.
  *   - Approved CEUs (All CEUs screen): every non-trashed catalog program.
  *
  * Nothing is written to the database. Administrators only.
@@ -132,6 +132,7 @@ function paccc_md_handle_export_members() {
 			'certifications',
 			'existing_ceus',
 			'imported_ceus',
+			'member_added_ceus',
 			'city',
 			'state',
 			'country',
@@ -165,6 +166,7 @@ function paccc_md_handle_export_members() {
 				$m->certifications,
 				$m->ceus,
 				paccc_md_ceu_display_names( array(), $m->legacy_ceus ),
+				array_map( 'paccc_md_member_added_ceu_summary', array_values( paccc_md_member_added_ceus( $m->ID ) ) ),
 				$m->city,
 				$m->state,
 				$m->country,

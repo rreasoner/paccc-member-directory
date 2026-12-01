@@ -4,10 +4,11 @@
  *
  * Members log in with a WordPress account under a dedicated "PACCC Member" role
  * (no wp-admin access) and edit their OWN record from a front-end page via the
- * [paccc_member_portal] shortcode. Member Number, Certifications and CEUs are
- * shown read-only -- only administrators change those (from the member edit
- * screen). Admins provision and manage the accounts from the settings screen
- * and each member's edit screen.
+ * [paccc_member_portal] shortcode. Member Number and Certifications are shown
+ * read-only -- only administrators change those (from the member edit screen).
+ * Members can add CEUs they've completed and remove the ones they added; every
+ * other CEU is admin-only. Admins provision and manage the accounts from the
+ * settings screen and each member's edit screen.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -257,52 +258,261 @@ function paccc_md_portal_shortcode( $atts ) {
 			<div class="paccc-portal-readonly">
 				<p><span class="paccc-portal-rolabel">Member Number</span> <?php echo esc_html( $m->member_number ); ?></p>
 				<p><span class="paccc-portal-rolabel">Certification(s)</span> <?php echo $m->certifications ? esc_html( implode( ', ', $m->certifications ) ) : '—'; ?></p>
-				<?php $paccc_ceu_rows = paccc_md_portal_ceu_rows( $post_id ); ?>
-				<div class="paccc-portal-ceus">
-					<div class="paccc-portal-ceus-head">
-						<span class="paccc-portal-rolabel">CEU(s)<?php echo $paccc_ceu_rows ? ' (' . (int) count( $paccc_ceu_rows ) . ')' : ''; ?></span>
-						<?php if ( $paccc_ceu_rows ) : ?>
-							<a class="paccc-portal-submit paccc-portal-download" href="<?php echo esc_url( wp_nonce_url( add_query_arg( 'action', 'paccc_md_portal_ceus_csv', admin_url( 'admin-post.php' ) ), 'paccc_md_portal_ceus_csv' ) ); ?>">Download CSV</a>
-						<?php endif; ?>
-					</div>
-					<?php if ( $paccc_ceu_rows ) : ?>
-						<div class="paccc-portal-table-wrap">
-							<table class="paccc-portal-ceu-table">
-								<thead>
-									<tr>
-										<th scope="col">CEU</th>
-										<th scope="col">Provider</th>
-										<th scope="col">Code</th>
-										<th scope="col">Hours / CEUs</th>
-										<th scope="col">Date</th>
-									</tr>
-								</thead>
-								<tbody>
-									<?php foreach ( $paccc_ceu_rows as $paccc_r ) : ?>
-										<tr>
-											<td data-label="CEU"><?php echo esc_html( '' !== $paccc_r['name'] ? $paccc_r['name'] : '—' ); ?></td>
-											<td data-label="Provider"><?php echo esc_html( $paccc_r['provider'] ); ?></td>
-											<td data-label="Code"><?php echo esc_html( $paccc_r['code'] ); ?></td>
-											<td data-label="Hours / CEUs"><?php echo esc_html( $paccc_r['hours'] ); ?></td>
-											<td data-label="Date"><?php echo esc_html( $paccc_r['date'] ); ?></td>
-										</tr>
-									<?php endforeach; ?>
-								</tbody>
-							</table>
-						</div>
-					<?php else : ?>
-						<p>&mdash;</p>
-					<?php endif; ?>
-				</div>
-				<p class="paccc-portal-note">Member Number, Certifications and CEUs are maintained by PACCC and can only be changed by an administrator.</p>
+				<p class="paccc-portal-note">Member Number and Certifications are maintained by PACCC and can only be changed by an administrator.</p>
 			</div>
 
 			<p><button type="submit" class="paccc-portal-submit">Save changes</button></p>
 		</form>
+
+		<?php
+		// The CEU section has its own forms (add / remove), so it sits outside
+		// the profile form -- HTML doesn't allow one form inside another.
+		paccc_md_render_portal_ceus( $post_id );
+		?>
 	</div>
 	<?php
 	return ob_get_clean();
 }
+
+/* ---------------------------------------------------------------------------
+ * Portal: the member's CEUs -- table, CSV, "Add a CEU", remove own entries
+ * ------------------------------------------------------------------------ */
+
+/**
+ * The CEU section of the portal. Every CEU on the member is listed (see
+ * paccc_md_member_ceu_rows); members can add CEUs they've completed and remove
+ * the ones they added. Everything else stays admin-only.
+ */
+function paccc_md_render_portal_ceus( $post_id ) {
+	$rows    = paccc_md_portal_ceu_rows( $post_id );
+	$amounts = paccc_ceu_amounts();
+
+	// phpcs:disable WordPress.Security.NonceVerification -- display-only status flags
+	$status = isset( $_GET['paccc_ceu'] ) ? sanitize_key( wp_unslash( $_GET['paccc_ceu'] ) ) : '';
+	$err    = isset( $_GET['paccc_ceu_err'] ) ? sanitize_key( wp_unslash( $_GET['paccc_ceu_err'] ) ) : '';
+	// phpcs:enable WordPress.Security.NonceVerification
+
+	// What the member typed, if the last "Add a CEU" was sent back with an error.
+	$form_key = 'paccc_md_ceu_form_' . get_current_user_id();
+	$form     = get_transient( $form_key );
+	if ( false !== $form ) {
+		delete_transient( $form_key );
+	}
+	$form = ( 'error' === $status && is_array( $form ) ) ? $form : array();
+	$val  = static function ( $k ) use ( $form ) {
+		return isset( $form[ $k ] ) ? (string) $form[ $k ] : '';
+	};
+
+	$errors = array(
+		'missing' => 'Program Code, Presenter and Number of CEUs are required.',
+		'email'   => 'That contact email doesn’t look right. Correct it, or leave it blank.',
+		'amount'  => 'Choose the number of CEUs from the list.',
+		'limit'   => sprintf( 'You’ve added the most CEUs allowed here (%d). Please contact PACCC to add more.', PACCC_MD_MEMBER_ADDED_CEU_MAX ),
+	);
+	$action_url = admin_url( 'admin-post.php' );
+	// Plain hidden fields (not wp_nonce_field) so the page doesn't repeat id="_wpnonce" per form.
+	$add_nonce    = wp_create_nonce( 'paccc_md_portal_add_ceu' );
+	$remove_nonce = wp_create_nonce( 'paccc_md_portal_remove_ceu' );
+	?>
+	<section class="paccc-portal-ceus" id="paccc-portal-ceus" aria-labelledby="paccc-portal-ceus-heading">
+		<div class="paccc-portal-ceus-head">
+			<h2 class="paccc-portal-subheading" id="paccc-portal-ceus-heading">CEU(s)<?php echo $rows ? ' (' . (int) count( $rows ) . ')' : ''; ?></h2>
+			<?php if ( $rows ) : ?>
+				<a class="paccc-portal-submit paccc-portal-download" href="<?php echo esc_url( wp_nonce_url( add_query_arg( 'action', 'paccc_md_portal_ceus_csv', $action_url ), 'paccc_md_portal_ceus_csv' ) ); ?>">Download CSV</a>
+			<?php endif; ?>
+		</div>
+
+		<?php if ( 'added' === $status ) : ?>
+			<div class="paccc-portal-notice" role="status">Your CEU was added.</div>
+		<?php elseif ( 'removed' === $status ) : ?>
+			<div class="paccc-portal-notice" role="status">The CEU was removed.</div>
+		<?php elseif ( 'gone' === $status ) : ?>
+			<div class="paccc-portal-notice" role="status">That CEU is no longer on your profile.</div>
+		<?php elseif ( 'error' === $status ) : ?>
+			<div class="paccc-portal-notice paccc-portal-notice-error" role="alert"><?php echo esc_html( isset( $errors[ $err ] ) ? $errors[ $err ] : 'Your CEU couldn’t be added. Please try again.' ); ?></div>
+		<?php endif; ?>
+
+		<details class="paccc-portal-addceu" <?php echo 'error' === $status ? 'open' : ''; ?>>
+			<summary class="paccc-portal-submit">+ Add a CEU</summary>
+			<form method="post" action="<?php echo esc_url( $action_url ); ?>" class="paccc-portal-addceu-form">
+				<input type="hidden" name="action" value="paccc_md_portal_add_ceu" />
+				<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( $add_nonce ); ?>" />
+				<p class="paccc-portal-note">Log a CEU you&rsquo;ve completed. Fields marked <span aria-hidden="true">*</span> are required.</p>
+				<div class="paccc-portal-addceu-grid">
+					<p class="paccc-portal-field">
+						<label for="paccc-ceu-code">Program Code <span class="paccc-portal-req" aria-hidden="true">*</span></label>
+						<input type="text" id="paccc-ceu-code" name="ceu_program_code" value="<?php echo esc_attr( $val( 'code' ) ); ?>" maxlength="50" required autocomplete="off" placeholder="e.g. CC260007" />
+					</p>
+					<p class="paccc-portal-field">
+						<label for="paccc-ceu-name">Program Name</label>
+						<input type="text" id="paccc-ceu-name" name="ceu_program_name" value="<?php echo esc_attr( $val( 'name' ) ); ?>" maxlength="200" autocomplete="off" />
+					</p>
+					<p class="paccc-portal-field">
+						<label for="paccc-ceu-presenter">Presenter <span class="paccc-portal-req" aria-hidden="true">*</span></label>
+						<input type="text" id="paccc-ceu-presenter" name="ceu_presenter" value="<?php echo esc_attr( $val( 'presenter' ) ); ?>" maxlength="200" required />
+					</p>
+					<p class="paccc-portal-field">
+						<label for="paccc-ceu-contact">Contact Person</label>
+						<input type="text" id="paccc-ceu-contact" name="ceu_contact_name" value="<?php echo esc_attr( $val( 'contact_name' ) ); ?>" maxlength="200" autocomplete="off" />
+					</p>
+					<p class="paccc-portal-field">
+						<label for="paccc-ceu-email">Contact Email</label>
+						<input type="email" id="paccc-ceu-email" name="ceu_contact_email" value="<?php echo esc_attr( $val( 'contact_email' ) ); ?>" maxlength="200" autocomplete="off" />
+					</p>
+					<p class="paccc-portal-field">
+						<label for="paccc-ceu-amount">Number of CEUs <span class="paccc-portal-req" aria-hidden="true">*</span></label>
+						<select id="paccc-ceu-amount" name="ceu_amount" required>
+							<option value="">— Select —</option>
+							<?php foreach ( $amounts as $a ) : ?>
+								<option value="<?php echo esc_attr( $a ); ?>" <?php selected( $val( 'amount' ), $a ); ?>><?php echo esc_html( paccc_ceu_format_amount( $a ) ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</p>
+				</div>
+				<p><button type="submit" class="paccc-portal-submit">Add CEU</button></p>
+			</form>
+		</details>
+
+		<?php if ( $rows ) : ?>
+			<div class="paccc-portal-table-wrap">
+				<table class="paccc-portal-ceu-table">
+					<thead>
+						<tr>
+							<th scope="col">CEU</th>
+							<th scope="col">Provider</th>
+							<th scope="col">Code</th>
+							<th scope="col">Hours / CEUs</th>
+							<th scope="col">Date</th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $rows as $r ) : ?>
+							<tr>
+								<td data-label="CEU">
+									<?php echo esc_html( '' !== $r['name'] ? $r['name'] : '—' ); ?>
+									<?php if ( 'member' === $r['kind'] ) : ?>
+										<?php // Under the name (like WordPress row actions) so it never scrolls out of view in a narrow table. ?>
+										<form method="post" action="<?php echo esc_url( $action_url ); ?>" class="paccc-portal-ceu-remove-form" onsubmit="return window.confirm('Remove this CEU from your profile?');">
+											<input type="hidden" name="action" value="paccc_md_portal_remove_ceu" />
+											<input type="hidden" name="ceu_key" value="<?php echo esc_attr( $r['key'] ); ?>" />
+											<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( $remove_nonce ); ?>" />
+											<button type="submit" class="paccc-portal-ceu-remove" aria-label="<?php echo esc_attr( 'Remove ' . ( '' !== $r['name'] ? $r['name'] : $r['code'] ) ); ?>">Remove</button>
+										</form>
+									<?php endif; ?>
+								</td>
+								<td data-label="Provider"><?php echo esc_html( $r['provider'] ); ?></td>
+								<td data-label="Code"><?php echo esc_html( $r['code'] ); ?></td>
+								<td data-label="Hours / CEUs"><?php echo esc_html( $r['hours'] ); ?></td>
+								<td data-label="Date"><?php echo esc_html( $r['date'] ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
+		<?php else : ?>
+			<p>No CEUs yet.</p>
+		<?php endif; ?>
+
+		<p class="paccc-portal-note">CEUs you add are visible only to you and PACCC administrators. You can remove the ones you added; the rest are maintained by PACCC.</p>
+	</section>
+	<?php
+}
+
+/**
+ * The member post of the logged-in user, or stop. Members only ever act on
+ * their own profile: the member is taken from the login, never the request.
+ */
+function paccc_md_portal_own_member_or_die() {
+	$uid     = get_current_user_id();
+	$post_id = paccc_md_member_post_for_user( $uid );
+	if ( ! $post_id || paccc_md_user_for_member( $post_id ) !== $uid ) {
+		wp_die( 'No member profile is linked to your account.' );
+	}
+	return $post_id;
+}
+
+/** Back to the portal's CEU section with a status flag. */
+function paccc_md_portal_ceu_redirect( array $args ) {
+	wp_safe_redirect( add_query_arg( $args, paccc_md_portal_url() ) . '#paccc-portal-ceus' );
+	exit;
+}
+
+/**
+ * "Add a CEU" in the portal. Program Code, Presenter and Number of CEUs are
+ * required; Program Name, Contact Person and Contact Email are optional (the
+ * email must be valid if given). On an error the typed values are kept for 10 minutes so
+ * the form can be shown again filled in.
+ */
+function paccc_md_portal_add_ceu() {
+	if ( ! is_user_logged_in() ) {
+		wp_die( 'You must be logged in to do that.' );
+	}
+	check_admin_referer( 'paccc_md_portal_add_ceu' );
+	$post_id = paccc_md_portal_own_member_or_die();
+
+	$field = static function ( $key, $max ) {
+		$v = isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- verified above
+		return trim( mb_substr( $v, 0, $max ) );
+	};
+	$rec = array(
+		'code'          => strtoupper( $field( 'ceu_program_code', 50 ) ), // codes read like CC260007
+		'name'          => $field( 'ceu_program_name', 200 ),
+		'presenter'     => $field( 'ceu_presenter', 200 ),
+		'contact_name'  => $field( 'ceu_contact_name', 200 ),
+		'contact_email' => $field( 'ceu_contact_email', 200 ),
+		'amount'        => $field( 'ceu_amount', 10 ),
+	);
+
+	$error = '';
+	if ( '' === $rec['code'] || '' === $rec['presenter'] || '' === $rec['amount'] ) {
+		$error = 'missing';
+	} elseif ( ! in_array( $rec['amount'], paccc_ceu_amounts(), true ) ) {
+		$error = 'amount';
+	} elseif ( '' !== $rec['contact_email'] ) {
+		$email = sanitize_email( $rec['contact_email'] );
+		if ( is_email( $email ) ) {
+			$rec['contact_email'] = $email;
+		} else {
+			$error = 'email';
+		}
+	}
+
+	if ( '' === $error && false === paccc_md_add_member_added_ceu( $post_id, $rec ) ) {
+		$error = 'limit';
+	}
+
+	if ( '' !== $error ) {
+		set_transient( 'paccc_md_ceu_form_' . get_current_user_id(), $rec, 10 * MINUTE_IN_SECONDS );
+		paccc_md_portal_ceu_redirect(
+			array(
+				'paccc_ceu'     => 'error',
+				'paccc_ceu_err' => $error,
+			)
+		);
+	}
+
+	// Member-added CEUs are private, so no public page or directory cache changes.
+	paccc_md_portal_ceu_redirect( array( 'paccc_ceu' => 'added' ) );
+}
+add_action( 'admin_post_paccc_md_portal_add_ceu', 'paccc_md_portal_add_ceu' );
+
+/**
+ * "Remove" in the portal: members can remove only CEUs they added themselves
+ * (the handler only ever touches the member-added list on their own profile).
+ */
+function paccc_md_portal_remove_ceu() {
+	if ( ! is_user_logged_in() ) {
+		wp_die( 'You must be logged in to do that.' );
+	}
+	check_admin_referer( 'paccc_md_portal_remove_ceu' );
+	$post_id = paccc_md_portal_own_member_or_die();
+
+	$key     = isset( $_POST['ceu_key'] ) ? sanitize_key( wp_unslash( $_POST['ceu_key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- verified above
+	$removed = '' !== $key ? paccc_md_remove_member_added_ceus( $post_id, array( $key ) ) : 0;
+
+	paccc_md_portal_ceu_redirect( array( 'paccc_ceu' => $removed ? 'removed' : 'gone' ) );
+}
+add_action( 'admin_post_paccc_md_portal_remove_ceu', 'paccc_md_portal_remove_ceu' );
 
 /**
  * Save the member's own edits. Only the allowed fields are written -- member
@@ -474,16 +684,21 @@ function paccc_md_render_login_meta_box( $post ) {
 			<p class="description">No email on file, so a reset link can&rsquo;t be sent. Set a temporary password below, or add an email and save.</p>
 		<?php endif; ?>
 
-		<form method="post" action="<?php echo esc_url( $base ); ?>">
-			<input type="hidden" name="action" value="paccc_md_set_temp_password" />
-			<input type="hidden" name="post" value="<?php echo esc_attr( $post->ID ); ?>" />
-			<?php wp_nonce_field( 'paccc_md_login_' . $post->ID ); ?>
-			<p>
-				<label for="paccc-temp-pass"><strong>Set a temporary password</strong></label><br />
-				<input type="text" id="paccc-temp-pass" name="temp_password" class="widefat" autocomplete="off" placeholder="Type a password to set" />
-			</p>
-			<p><button type="submit" class="button">Set password</button></p>
-		</form>
+		<?php
+		/*
+		 * No <form> here: this box is inside WordPress's post form, and a
+		 * nested form breaks the edit screen (its hidden "action" overrides
+		 * "editpost", so Update silently stops saving the member). Instead,
+		 * "Set password" submits the post form to admin-post.php via
+		 * formaction, with its own action value and nonce field.
+		 */
+		?>
+		<input type="hidden" name="paccc_login_nonce" value="<?php echo esc_attr( wp_create_nonce( 'paccc_md_login_' . $post->ID ) ); ?>" />
+		<p>
+			<label for="paccc-temp-pass"><strong>Set a temporary password</strong></label><br />
+			<input type="text" id="paccc-temp-pass" name="temp_password" class="widefat" autocomplete="off" placeholder="Type a password to set" />
+		</p>
+		<p><button type="submit" class="button" name="action" value="paccc_md_set_temp_password" formaction="<?php echo esc_url( $base ); ?>" formnovalidate>Set password</button></p>
 	<?php else : ?>
 		<p>No login exists for this member yet.</p>
 		<p>
@@ -536,8 +751,11 @@ function paccc_md_handle_send_reset() {
 add_action( 'admin_post_paccc_md_send_reset', 'paccc_md_handle_send_reset' );
 
 function paccc_md_handle_set_temp_password() {
-	$post_id = isset( $_POST['post'] ) ? absint( $_POST['post'] ) : 0;
-	check_admin_referer( 'paccc_md_login_' . $post_id );
+	// Posted with the whole edit form (see paccc_md_render_login_meta_box), so
+	// the member comes from WordPress's own post_ID field and the nonce from
+	// paccc_login_nonce (the form's _wpnonce belongs to WordPress's Update).
+	$post_id = isset( $_POST['post_ID'] ) ? absint( $_POST['post_ID'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification -- verified next
+	check_admin_referer( 'paccc_md_login_' . $post_id, 'paccc_login_nonce' );
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_die( 'Sorry, you are not allowed to do that.' );
 	}
@@ -590,8 +808,8 @@ function paccc_md_render_logins_section() {
 	?>
 	<h2>Member logins</h2>
 	<p class="description">
-		Give members accounts so they can sign in and edit their own details (everything except Member Number, Certifications and CEUs)
-		on the page holding the <code>[paccc_member_portal]</code> shortcode<?php echo $portal_id ? ' (<a href="' . esc_url( get_permalink( $portal_id ) ) . '">' . esc_html( get_the_title( $portal_id ) ) . '</a>)' : '' ; ?>.
+		Give members accounts so they can sign in, edit their own details (everything except Member Number and Certifications)
+		and log CEUs they&rsquo;ve completed on the page holding the <code>[paccc_member_portal]</code> shortcode<?php echo $portal_id ? ' (<a href="' . esc_url( get_permalink( $portal_id ) ) . '">' . esc_html( get_the_title( $portal_id ) ) . '</a>)' : '' ; ?>.
 		Creating logins sends no email &mdash; use &ldquo;Send password reset&rdquo; or set a temporary password on each member&rsquo;s edit screen.
 	</p>
 	<p><strong><?php echo esc_html( sprintf( '%d of %d published members have a login.', $linked, $total ) ); ?></strong></p>
