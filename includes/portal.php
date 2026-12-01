@@ -387,7 +387,7 @@ function paccc_md_render_portal_ceus( $post_id ) {
 							<th scope="col">Provider</th>
 							<th scope="col">Code</th>
 							<th scope="col">Hours / CEUs</th>
-							<th scope="col">Date</th>
+							<th scope="col">Completed</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -408,7 +408,7 @@ function paccc_md_render_portal_ceus( $post_id ) {
 								<td data-label="Provider"><?php echo esc_html( $r['provider'] ); ?></td>
 								<td data-label="Code"><?php echo esc_html( $r['code'] ); ?></td>
 								<td data-label="Hours / CEUs"><?php echo esc_html( $r['hours'] ); ?></td>
-								<td data-label="Date"><?php echo esc_html( $r['date'] ); ?></td>
+								<td data-label="Completed"><?php echo esc_html( $r['date'] ); ?></td>
 							</tr>
 						<?php endforeach; ?>
 					</tbody>
@@ -610,7 +610,7 @@ function paccc_md_portal_ceus_csv() {
 	}
 	$m   = paccc_md_get_member( $post_id );
 	$out = paccc_md_csv_open( 'paccc-ceus-' . sanitize_file_name( $m && $m->member_number ? $m->member_number : (string) $post_id ) );
-	paccc_md_csv_row( $out, array( 'CEU', 'Provider', 'Code', 'Hours / CEUs', 'Date' ) );
+	paccc_md_csv_row( $out, array( 'CEU', 'Provider', 'Code', 'Hours / CEUs', 'Completed' ) );
 	foreach ( paccc_md_portal_ceu_rows( $post_id ) as $r ) {
 		paccc_md_csv_row( $out, array( $r['name'], $r['provider'], $r['code'], $r['hours'], $r['date'] ) );
 	}
