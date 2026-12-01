@@ -34,13 +34,20 @@ define( 'PACCC_MD_MEMBER_ADDED_CEU_META', 'paccc_member_added_ceus' );
 /** Most CEUs a member can add themselves (guards against runaway meta). */
 define( 'PACCC_MD_MEMBER_ADDED_CEU_MAX', 300 );
 
+/**
+ * Earliest Date of Completion a member can enter. Catches typos such as a
+ * two-digit year, which a date box reads as the year 0026.
+ */
+define( 'PACCC_MD_MEMBER_CEU_EARLIEST', '2000-01-01' );
+
 /* ---------------------------------------------------------------------------
  * CEUs the member added from the portal
  *
  * Storage: post meta 'paccc_member_added_ceus' on the member post, an array
  * keyed by a short random id (in the order added). Each record:
  *   code, name (program name, optional), presenter, contact_name,
- *   contact_email, amount (a paccc_ceu_amounts() value), added (UTC
+ *   contact_email, amount (a paccc_ceu_amounts() value), completed (Date of
+ *   Completion, 'Y-m-d'; absent on records added before 2.42.0), added (UTC
  *   'Y-m-d H:i:s'), added_by (user id).
  * ------------------------------------------------------------------------ */
 
@@ -55,9 +62,24 @@ function paccc_md_member_added_ceus( $post_id ) {
 }
 
 /**
+ * Whether a Date of Completion can be saved: a real calendar date as
+ * YYYY-MM-DD (what <input type="date"> sends), no earlier than
+ * PACCC_MD_MEMBER_CEU_EARLIEST and no later than today in the site's time zone.
+ */
+function paccc_md_valid_ceu_completed( $ymd ) {
+	$ymd = (string) $ymd;
+	if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})\z/', $ymd, $m ) || ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
+		return false;
+	}
+	// Zero-padded YYYY-MM-DD strings sort the same as the dates they hold.
+	return $ymd >= PACCC_MD_MEMBER_CEU_EARLIEST && $ymd <= wp_date( 'Y-m-d' );
+}
+
+/**
  * Add one self-reported CEU to a member. Fields must already be validated.
  *
- * @param array $rec code, name, presenter, contact_name, contact_email, amount.
+ * @param array $rec code, name, presenter, contact_name, contact_email, amount,
+ *                   completed (Date of Completion, 'Y-m-d').
  * @return string|false The new record's id, or false if the member is at the limit.
  */
 function paccc_md_add_member_added_ceu( $post_id, array $rec ) {
@@ -73,6 +95,7 @@ function paccc_md_add_member_added_ceu( $post_id, array $rec ) {
 		'contact_name'  => (string) $rec['contact_name'],
 		'contact_email' => (string) $rec['contact_email'],
 		'amount'        => (string) $rec['amount'],
+		'completed'     => isset( $rec['completed'] ) ? (string) $rec['completed'] : '',
 	);
 
 	// A double-clicked submit posts twice: if the newest record is identical
@@ -164,10 +187,16 @@ function paccc_md_catalog_ceu_by_code( $code ) {
 }
 
 /**
- * The date shown for a member-added CEU: the day it was added, in the site's
- * time zone. Short numeric form (12/1/2026) so the CEU table stays narrow.
+ * The date shown for a member-added CEU: its Date of Completion, as the member
+ * entered it. Records added before 2.42.0 have none, so they show the day they
+ * were added (in the site's time zone) instead. Short numeric form (12/1/2026)
+ * so the CEU table stays narrow.
  */
 function paccc_md_member_added_ceu_date( $rec ) {
+	// A plain calendar date: reformatted as text so no time zone can shift it.
+	if ( ! empty( $rec['completed'] ) && preg_match( '/^(\d{4})-(\d{2})-(\d{2})\z/', (string) $rec['completed'], $m ) ) {
+		return (int) $m[2] . '/' . (int) $m[3] . '/' . $m[1];
+	}
 	if ( empty( $rec['added'] ) ) {
 		return '';
 	}

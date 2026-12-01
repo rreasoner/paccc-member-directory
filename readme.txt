@@ -22,6 +22,18 @@ Frontend:
 * The list paginates at 20 members per page; choosing a state resets to page 1. Change the page size with the paccc_md_per_page filter.
 * Unique links (?paccc_member=1000001) auto-open and scroll to that member.
 
+== 2.42.0 — Date of Completion on member-added CEUs ==
+
+* The portal's "+ Add a CEU" form has a new required field, Date of
+  Completion (a date picker). It can't be in the future or before 2000.
+  Required: Program Code, Program Name, Number of CEUs, Date of Completion.
+* For a CEU the member added, the Date column now shows the Date of
+  Completion instead of the day the member added it -- in the portal table,
+  the CSV download, the member edit screen and the member export. The day it
+  was added is still stored with the record.
+* CEUs members added before this version have no Date of Completion, so they
+  keep showing the day they were added.
+
 == 2.41.1 — Program Name required on Add a CEU ==
 
 * In the portal's "+ Add a CEU" form, Program Name is now required and

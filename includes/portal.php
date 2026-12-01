@@ -304,9 +304,10 @@ function paccc_md_render_portal_ceus( $post_id ) {
 	};
 
 	$errors = array(
-		'missing' => 'Program Code, Program Name and Number of CEUs are required.',
+		'missing' => 'Program Code, Program Name, Number of CEUs and Date of Completion are required.',
 		'email'   => 'That contact email doesn’t look right. Correct it, or leave it blank.',
 		'amount'  => 'Choose the number of CEUs from the list.',
+		'date'    => 'That Date of Completion doesn’t look right. Enter the date you completed the CEU; it can’t be in the future.',
 		'limit'   => sprintf( 'You’ve added the most CEUs allowed here (%d). Please contact PACCC to add more.', PACCC_MD_MEMBER_ADDED_CEU_MAX ),
 	);
 	$action_url = admin_url( 'admin-post.php' );
@@ -367,6 +368,10 @@ function paccc_md_render_portal_ceus( $post_id ) {
 								<option value="<?php echo esc_attr( $a ); ?>" <?php selected( $val( 'amount' ), $a ); ?>><?php echo esc_html( paccc_ceu_format_amount( $a ) ); ?></option>
 							<?php endforeach; ?>
 						</select>
+					</p>
+					<p class="paccc-portal-field">
+						<label for="paccc-ceu-completed">Date of Completion <span class="paccc-portal-req" aria-hidden="true">*</span></label>
+						<input type="date" id="paccc-ceu-completed" name="ceu_completed" value="<?php echo esc_attr( $val( 'completed' ) ); ?>" min="<?php echo esc_attr( PACCC_MD_MEMBER_CEU_EARLIEST ); ?>" max="<?php echo esc_attr( wp_date( 'Y-m-d' ) ); ?>" required autocomplete="off" />
 					</p>
 				</div>
 				<p><button type="submit" class="paccc-portal-submit">Add CEU</button></p>
@@ -438,10 +443,10 @@ function paccc_md_portal_ceu_redirect( array $args ) {
 }
 
 /**
- * "Add a CEU" in the portal. Program Code, Program Name and Number of CEUs
- * are required; Presenter, Contact Person and Contact Email are optional (the
- * email must be valid if given). On an error the typed values are kept for 10 minutes so
- * the form can be shown again filled in.
+ * "Add a CEU" in the portal. Program Code, Program Name, Number of CEUs and
+ * Date of Completion are required; Presenter, Contact Person and Contact Email
+ * are optional (the email must be valid if given). On an error the typed values
+ * are kept for 10 minutes so the form can be shown again filled in.
  */
 function paccc_md_portal_add_ceu() {
 	if ( ! is_user_logged_in() ) {
@@ -461,13 +466,16 @@ function paccc_md_portal_add_ceu() {
 		'contact_name'  => $field( 'ceu_contact_name', 200 ),
 		'contact_email' => $field( 'ceu_contact_email', 200 ),
 		'amount'        => $field( 'ceu_amount', 10 ),
+		'completed'     => $field( 'ceu_completed', 10 ), // YYYY-MM-DD from the date box
 	);
 
 	$error = '';
-	if ( '' === $rec['code'] || '' === $rec['name'] || '' === $rec['amount'] ) {
+	if ( '' === $rec['code'] || '' === $rec['name'] || '' === $rec['amount'] || '' === $rec['completed'] ) {
 		$error = 'missing';
 	} elseif ( ! in_array( $rec['amount'], paccc_ceu_amounts(), true ) ) {
 		$error = 'amount';
+	} elseif ( ! paccc_md_valid_ceu_completed( $rec['completed'] ) ) {
+		$error = 'date';
 	} elseif ( '' !== $rec['contact_email'] ) {
 		$email = sanitize_email( $rec['contact_email'] );
 		if ( is_email( $email ) ) {
