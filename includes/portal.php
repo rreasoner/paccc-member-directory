@@ -304,7 +304,7 @@ function paccc_md_render_portal_ceus( $post_id ) {
 	};
 
 	$errors = array(
-		'missing' => 'Program Code, Presenter and Number of CEUs are required.',
+		'missing' => 'Program Code, Program Name and Number of CEUs are required.',
 		'email'   => 'That contact email doesn’t look right. Correct it, or leave it blank.',
 		'amount'  => 'Choose the number of CEUs from the list.',
 		'limit'   => sprintf( 'You’ve added the most CEUs allowed here (%d). Please contact PACCC to add more.', PACCC_MD_MEMBER_ADDED_CEU_MAX ),
@@ -344,12 +344,12 @@ function paccc_md_render_portal_ceus( $post_id ) {
 						<input type="text" id="paccc-ceu-code" name="ceu_program_code" value="<?php echo esc_attr( $val( 'code' ) ); ?>" maxlength="50" required autocomplete="off" placeholder="e.g. CC260007" />
 					</p>
 					<p class="paccc-portal-field">
-						<label for="paccc-ceu-name">Program Name</label>
-						<input type="text" id="paccc-ceu-name" name="ceu_program_name" value="<?php echo esc_attr( $val( 'name' ) ); ?>" maxlength="200" autocomplete="off" />
+						<label for="paccc-ceu-name">Program Name <span class="paccc-portal-req" aria-hidden="true">*</span></label>
+						<input type="text" id="paccc-ceu-name" name="ceu_program_name" value="<?php echo esc_attr( $val( 'name' ) ); ?>" maxlength="200" required autocomplete="off" />
 					</p>
 					<p class="paccc-portal-field">
-						<label for="paccc-ceu-presenter">Presenter <span class="paccc-portal-req" aria-hidden="true">*</span></label>
-						<input type="text" id="paccc-ceu-presenter" name="ceu_presenter" value="<?php echo esc_attr( $val( 'presenter' ) ); ?>" maxlength="200" required />
+						<label for="paccc-ceu-presenter">Presenter</label>
+						<input type="text" id="paccc-ceu-presenter" name="ceu_presenter" value="<?php echo esc_attr( $val( 'presenter' ) ); ?>" maxlength="200" />
 					</p>
 					<p class="paccc-portal-field">
 						<label for="paccc-ceu-contact">Contact Person</label>
@@ -438,8 +438,8 @@ function paccc_md_portal_ceu_redirect( array $args ) {
 }
 
 /**
- * "Add a CEU" in the portal. Program Code, Presenter and Number of CEUs are
- * required; Program Name, Contact Person and Contact Email are optional (the
+ * "Add a CEU" in the portal. Program Code, Program Name and Number of CEUs
+ * are required; Presenter, Contact Person and Contact Email are optional (the
  * email must be valid if given). On an error the typed values are kept for 10 minutes so
  * the form can be shown again filled in.
  */
@@ -464,7 +464,7 @@ function paccc_md_portal_add_ceu() {
 	);
 
 	$error = '';
-	if ( '' === $rec['code'] || '' === $rec['presenter'] || '' === $rec['amount'] ) {
+	if ( '' === $rec['code'] || '' === $rec['name'] || '' === $rec['amount'] ) {
 		$error = 'missing';
 	} elseif ( ! in_array( $rec['amount'], paccc_ceu_amounts(), true ) ) {
 		$error = 'amount';

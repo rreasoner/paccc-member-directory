@@ -22,6 +22,12 @@ Frontend:
 * The list paginates at 20 members per page; choosing a state resets to page 1. Change the page size with the paccc_md_per_page filter.
 * Unique links (?paccc_member=1000001) auto-open and scroll to that member.
 
+== 2.41.1 — Program Name required on Add a CEU ==
+
+* In the portal's "+ Add a CEU" form, Program Name is now required and
+  Presenter is optional. Required: Program Code, Program Name, Number of
+  CEUs. Optional: Presenter, Contact Person, Contact Email.
+
 == 2.41.0 — members add their own CEUs ==
 
 * The member portal has an "+ Add a CEU" form: Program Code, Presenter and
