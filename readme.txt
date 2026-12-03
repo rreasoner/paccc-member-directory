@@ -22,6 +22,12 @@ Frontend:
 * The list paginates at 20 members per page; choosing a state resets to page 1. Change the page size with the paccc_md_per_page filter.
 * Unique links (?paccc_member=1000001) auto-open and scroll to that member.
 
+== 2.43.0 — Number of CEUs up to 40 ==
+
+* The "Number of CEUs" dropdown now goes up to 40 CEU, with every whole
+  number from 5 to 40 (it used to stop at 24 and skip some numbers). This
+  applies to the portal's "+ Add a CEU" form and the CEU course edit screen.
+
 == 2.42.0 — Date of Completion on member-added CEUs ==
 
 * The portal's "+ Add a CEU" form has a new required field, Date of

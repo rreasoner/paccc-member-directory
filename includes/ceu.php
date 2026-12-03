@@ -18,11 +18,19 @@ define( 'PACCC_CEU_CPT', 'paccc_ceu' );
 define( 'PACCC_CEU_TAX', 'paccc_ceu_provider' );
 
 /**
- * The CEU amounts offered, matching the source directory's category list.
+ * The CEU amounts offered: halves up to 4, 9.75 (from the source directory's
+ * category list), then every whole number from 5 to 40.
  * Stored per course as a plain numeric string ("0.5", "1", "9.75").
  */
 function paccc_ceu_amounts() {
-	return array( '0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '5', '6', '7', '8', '9', '9.75', '10', '12', '14', '15', '16', '20', '22', '24' );
+	$amounts = array( '0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4' );
+	for ( $i = 5; $i <= 40; $i++ ) {
+		$amounts[] = (string) $i;
+		if ( 9 === $i ) {
+			$amounts[] = '9.75';
+		}
+	}
+	return $amounts;
 }
 
 /**
